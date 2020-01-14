@@ -187,6 +187,7 @@ class PaymentTxWebpay(models.Model):
 
     webpay_txn_type = fields.Selection([
             ('VD', 'Venta Debito'),
+            ('VP', 'Venta Prepago'),
             ('VN', 'Venta Normal'),
             ('VC', 'Venta en cuotas'),
             ('SI', '3 cuotas sin interés'),
