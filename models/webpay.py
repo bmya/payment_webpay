@@ -231,7 +231,7 @@ class PaymentTxWebpay(models.Model):
         if data.buyOrder != self.reference:
             invalid_parameters.append(('reference', data.buyOrder, self.reference))
         # check what is buyed
-        amount = (self.amount + self.acquirer_id.compute_fees(self.amount, self.currency_id, self.partner_country_id))
+        amount = (self.amount + self.acquirer_id.compute_fees(self.amount, self.currency_id.id, self.partner_country_id.id))
         currency = self.currency_id
         if self.acquirer_id.force_currency and currency != self.acquirer_id.force_currency_id:
             amount = lambda price: currency._convert(
