@@ -5,6 +5,7 @@
             <div>
                 <input type="hidden" name="data_set" t-att-data-action-url="tx_url" data-remove-me=""/>
                 <input type="hidden" name="item_number" t-att-value="item_number"/>
+                <input type="hidden" name="item_name" t-att-value="item_name"/>
                 <input type="hidden" name="business" t-att-value="business"/>
                 <input type="hidden" name="amount" t-att-value="amount"/>
                 <input t-if="handling" type="hidden" name="handling"
@@ -19,6 +20,7 @@
                 <input type="hidden" name="last_name" t-att-value="last_name"/>
                 <input type="hidden" name="zip" t-att-value="zip_code"/>
                 <input type="hidden" name="acquirer_id" t-att-value="acquirer.id"/>
+                <input type="hidden" name="fees" t-att-value="fees"/>
                 <input t-if="return_url" type="hidden" name="return_url" t-att-value="return_url"/>
                 <!-- after payment parameters -->
                 <input t-if='custom' type='hidden' name="custom"

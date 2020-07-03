@@ -16,9 +16,8 @@ try:
     from suds.cache import ObjectCache
     cache_path = "/tmp/{0}-suds".format(os.getuid())
     cache = ObjectCache(cache_path)
-except:
-    _logger.warning("No Load suds or wsse")
-    pass
+except Exception as e:
+    _logger.warning("No Load suds or wsse: %s" %str(e))
 
 URLS ={
     'integ': 'https://webpay3gint.transbank.cl/WSWebpayTransaction/cxf/WSWebpayService?wsdl',
@@ -164,12 +163,26 @@ class PaymentAcquirerWebpay(models.Model):
         init.commerceId = self.webpay_commer_code
 
         init.buyOrder = post['item_number']
-        init.sessionId = self.company_id.id
+        init.sessionId = post['item_name']
         init.returnURL = base_url + '/payment/webpay/return/'+str(self.id)
         init.finalURL = post['return_url'] + '/' + str(self.id)
 
         detail = client.factory.create('wsTransactionDetail')
-        detail.amount = post['amount']
+        fees = post.get('fees', 0.0)
+        if fees == '':
+            fees = 0
+        amount = (float(post['amount']) + float(fees))
+        currency = self.env['res.currency'].search([
+            ('name', '=', post.get('currency', 'CLP')),
+        ])
+        if self.force_currency and currency != self.force_currency_id:
+            amount = lambda price: currency._convert(
+                                amount,
+                                self.force_currency_id,
+                                self.company_id,
+                                datetime.now())
+            currency = self.force_currency_id
+        detail.amount = currency.round(amount)
 
         detail.commerceCode = self.webpay_commer_code
         detail.buyOrder = post['item_number']
@@ -207,22 +220,31 @@ class PaymentTxWebpay(models.Model):
         client = acquirer_id.get_client()
         client.options.cache.clear()
         transactionResultOutput = client.service.getTransactionResult(token)
-        acknowledge = self.acknowledgeTransaction(acquirer_id, token)
-        if not acknowledge:
-            _logger.warning("not acknowledge %s" % acknowledge)
-        else:
-            _logger.warning("acknowledge")
         return transactionResultOutput
 
-    """
-    acknowledgeTransaction
-    Indica  a Webpay que se ha recibido conforme el resultado de la transaccion
-    """
-    def acknowledgeTransaction(self, acquirer_id, token):
-        client = acquirer_id.get_client()
-        client.options.cache.clear()
-        acknowledge = client.service.acknowledgeTransaction(token)
-        return acknowledge
+    @api.multi
+    def _webpay_form_get_invalid_parameters(self, data):
+        invalid_parameters = []
+
+        if data.sessionId != '%s: %s' % (self.acquirer_id.company_id.name, self.reference):
+            invalid_parameters.append(('reference', data.sessionId, '%s: %s' % (self.acquirer_id.company_id.name, self.reference)))
+        if data.buyOrder != self.reference:
+            invalid_parameters.append(('reference', data.buyOrder, self.reference))
+        # check what is buyed
+        amount = (self.amount + self.acquirer_id.compute_fees(self.amount, self.currency_id, self.partner_country_id))
+        currency = self.currency_id
+        if self.acquirer_id.force_currency and currency != self.acquirer_id.force_currency_id:
+            amount = lambda price: currency._convert(
+                                amount,
+                                self.acquirer_id.force_currency_id,
+                                self.acquirer_id.company_id,
+                                datetime.now())
+            currency = self.acquirer_id.force_currency_id
+        amount = currency.round(amount)
+        if data.detailOutput[0].amount != amount:
+            invalid_parameters.append(('amount', data.detailOutput[0].amount, amount))
+
+        return invalid_parameters
 
     @api.model
     def _webpay_form_get_tx_from_data(self, data):
@@ -281,3 +303,13 @@ class PaymentTxWebpay(models.Model):
             return super(PaymentTxWebpay, self)._confirm_so()
         self._set_transaction_cancel()
         return True
+
+    """
+    acknowledgeTransaction
+    Indica  a Webpay que se ha recibido conforme el resultado de la transaccion
+    """
+    def acknowledgeTransaction(self, acquirer_id, token):
+        client = acquirer_id.get_client()
+        client.options.cache.clear()
+        acknowledge = client.service.acknowledgeTransaction(token)
+        return acknowledge

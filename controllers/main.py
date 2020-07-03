@@ -28,14 +28,14 @@ class WebpayController(http.Controller):
         _logger.info('Webpay: entering form_get_tx with post data %s', pprint.pformat(data))  # debug
         reference, txn_id = data.get('item_number'), data.get('txn_id')
         if not reference or not txn_id:
-            error_msg = _('Paypal: received data with missing reference (%s) or txn_id (%s)') % (reference, txn_id)
+            error_msg = _('Webpay: received data with missing reference (%s) or txn_id (%s)') % (reference, txn_id)
             _logger.warning(error_msg)
             raise ValidationError(error_msg)
 
         # find tx -> @TDENOTE use txn_id ?
         tx_ids = self.pool['payment.transaction'].search(cr, uid, [('reference', '=', reference)], context=context)
         if not tx_ids or len(tx_ids) > 1:
-            error_msg = 'Paypal: received data for reference %s' % (reference)
+            error_msg = 'Webpay: received data for reference %s' % (reference)
             if not tx_ids:
                 error_msg += '; no order found'
             else:
@@ -52,15 +52,15 @@ class WebpayController(http.Controller):
             'paypal_txn_type': data.get('payment_type'),
         }
         if status in ['Completed', 'Processed']:
-            _logger.info('Validated Paypal payment for tx %s: set as done' % (tx.reference))
+            _logger.info('Validated Webpay payment for tx %s: set as done' % (tx.reference))
             res.update(state='done', date_validate=data.get('payment_date', fields.datetime.now()))
             return tx.write(res)
         elif status in ['Pending', 'Expired']:
-            _logger.warning('Received notification for Paypal payment %s: set as pending' % (tx.reference))
+            _logger.warning('Received notification for Webpay payment %s: set as pending' % (tx.reference))
             res.update(state='pending', state_message=data.get('pending_reason', ''))
             return tx.write(res)
         else:
-            error = 'Received unrecognized status for Paypal payment %s: %s, set as error' % (tx.reference, status)
+            error = 'Received unrecognized status for Webpay payment %s: %s, set as error' % (tx.reference, status)
             _logger.warning(error)
             res.update(state='error', state_message=error)
             return tx.write(res)
@@ -88,14 +88,17 @@ class WebpayController(http.Controller):
             Puede ser vacío si la transacción no se autenticó.
         '''
         if resp:
-            request.env['payment.transaction'].sudo().form_feedback(resp, 'webpay')
-            if resp.VCI in ['TSY'] and str(resp.detailOutput[0].responseCode) in ['0']:
-                values = {
-                            'url': resp.urlRedirection,
-                            'token_ws': token_ws
-                        }
-                return request.render('payment_webpay.webpay_redirect', values)
-            request.website.sale_reset()
+            if request.env['payment.transaction'].sudo().form_feedback(resp, 'webpay'):
+                request.env['payment.transaction'].acknowledgeTransaction(acquirer_id, token_ws)
+                if resp.VCI in ['TSY'] and str(resp.detailOutput[0].responseCode) in ['0']:
+                    values = {
+                                'url': resp.urlRedirection,
+                                'token_ws': token_ws
+                            }
+                    return request.render('payment_webpay.webpay_redirect', values)
+                request.website.sale_reset()
+            else:
+                tx.write({'state': 'error', 'state_message': 'Pago cancelado (No coincide lo pagado con lo esperado)'})
         elif post.get('TBK_ORDEN_COMPRA'):
             tx = request.env['payment.transaction'].sudo().search([
                             ('reference', '=', post.get('TBK_ORDEN_COMPRA'))

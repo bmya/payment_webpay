@@ -178,7 +178,7 @@ def verify(envelope, certfile):
         )[0]
         ctx.register_id(referenced, 'Id', WSU_NS)
 
-    try:
+    try :
         key = xmlsec.Key.from_memory(certfile, xmlsec.KeyFormat.CERT_PEM, None)
         ctx.key = key
     except :
