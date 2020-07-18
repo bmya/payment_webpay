@@ -4,6 +4,7 @@ from odoo import api, models, fields
 from odoo.tools import float_round, DEFAULT_SERVER_DATE_FORMAT
 from odoo.tools.float_utils import float_compare, float_repr
 from odoo.tools.translate import _
+from odoo.exceptions import UserError
 from base64 import b64decode
 import os
 
@@ -57,10 +58,25 @@ class PaymentAcquirerWebpay(models.Model):
                 ('completa', "Completa"),
             ],
             string="Webpay Mode",
+            default="normal"
         )
     environment = fields.Selection(
             selection_add=[('integ', 'Integración')],
         )
+
+    @api.onchange('webpay_mode')
+    def verificar_webpay_mode(self):
+        if self.webpay_mode == 'mall':
+            ICPSudo = self.env['ir.config_parameter'].sudo()
+            if not ICPSudo.get_param(
+                        'webpay.commerce_code')\
+            or not ICPSudo.get_param(
+                        'webpay.private_key')\
+            or not ICPSudo.get_param(
+                        'webpay.public_cert')\
+            or not ICPSudo.get_param(
+                        'webpay.cert'):
+                raise UserError("No hay configuración definida para Mall")
 
     @api.multi
     def _get_feature_support(self):
@@ -121,13 +137,28 @@ class PaymentAcquirerWebpay(models.Model):
         return base_url + '/payment/webpay/redirect'
 
     def get_private_key(self):
-        return b64decode(self.sudo().webpay_private_key)
+        webpay_private_key = self.webpay_private_key
+        if self.webpay_mode == 'mall':
+            ICPSudo = self.env['ir.config_parameter']
+            webpay_private_key = ICPSudo.get_param(
+                        'webpay.private_key')
+        return b64decode(webpay_private_key)
 
     def get_public_cert(self):
-        return b64decode(self.sudo().webpay_public_cert)
+        webpay_public_cert = self.webpay_public_cert
+        if self.webpay_mode == 'mall':
+            ICPSudo = self.env['ir.config_parameter']
+            webpay_public_cert = ICPSudo.get_param(
+                        'webpay.public_cert')
+        return b64decode(webpay_public_cert)
 
     def get_WebPay_cert(self):
-        return b64decode(self.sudo().webpay_cert)
+        webpay_cert = self.webpay_cert
+        if self.webpay_mode == 'mall':
+            ICPSudo = self.env['ir.config_parameter']
+            webpay_cert = ICPSudo.get_param(
+                        'webpay.cert')
+        return b64decode(webpay_cert)
 
     def get_client(self,):
         transport = HttpTransport()
@@ -138,35 +169,15 @@ class PaymentAcquirerWebpay(models.Model):
             wsse=wsse,
             plugins=[
                 WssePlugin(
-                    keyfile=self.get_private_key(),
-                    certfile=self.get_public_cert(),
-                    their_certfile=self.get_WebPay_cert(),
+                    keyfile=self.sudo().get_private_key(),
+                    certfile=self.sudo().get_public_cert(),
+                    their_certfile=self.sudo().get_WebPay_cert(),
                 ),
             ],
             cache=cache,
         )
 
-    """
-    initTransaction
-
-    Permite inicializar una transaccion en Webpay.
-    Como respuesta a la invocacion se genera un token que representa en forma unica una transaccion.
-    """
-    def initTransaction(self, post):
-        base_url = self.env['ir.config_parameter'].sudo().get_param('web.base.url')
-        client = self.get_client()
-        client.options.cache.clear()
-        init = client.factory.create('wsInitTransactionInput')
-
-        init.wSTransactionType = client.factory.create('wsTransactionType').TR_NORMAL_WS
-
-        init.commerceId = self.webpay_commer_code
-
-        init.buyOrder = post['item_number']
-        init.sessionId = post['item_name']
-        init.returnURL = base_url + '/payment/webpay/return/'+str(self.id)
-        init.finalURL = post['return_url'] + '/' + str(self.id)
-
+    def details(self, client,  post):
         detail = client.factory.create('wsTransactionDetail')
         fees = post.get('fees', 0.0)
         if fees == '':
@@ -186,10 +197,33 @@ class PaymentAcquirerWebpay(models.Model):
 
         detail.commerceCode = self.webpay_commer_code
         detail.buyOrder = post['item_number']
+        return [detail]
 
-        init.transactionDetails.append(detail)
+    """
+    initTransaction
+
+    Permite inicializar una transaccion en Webpay.
+    Como respuesta a la invocacion se genera un token que representa en forma unica una transaccion.
+    """
+    def initTransaction(self, post):
+        ICPSudo = self.env['ir.config_parameter'].sudo()
+        base_url = ICPSudo.get_param('web.base.url')
+        client = self.get_client()
+        client.options.cache.clear()
+        init = client.factory.create('wsInitTransactionInput')
+        init.wSTransactionType = client.factory.create('wsTransactionType').TR_NORMAL_WS
+        init.commerceId = self.webpay_commer_code
+        if self.webpay_mode == "mall":
+            init.wSTransactionType = client.factory.create('wsTransactionType').TR_MALL_WS
+            init.commerceId = ICPSudo.get_param(
+                        'webpay.commerce_code')
+        init.buyOrder = post['item_number']
+        init.sessionId = post['item_name']
+        init.returnURL = base_url + '/payment/webpay/return/'+str(self.id)
+        init.finalURL = post['return_url'] + '/' + str(self.id)
+        for detail in self.details(client, post):
+            init.transactionDetails.append(detail)
         init.wPMDetail = client.factory.create('wpmDetailInput')
-
         wsInitTransactionOutput = client.service.initTransaction(init)
 
         return wsInitTransactionOutput

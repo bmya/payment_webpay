@@ -6,7 +6,7 @@
     'author': 'Daniel Santibáñez Polanco',
     'summary': 'Payment Acquirer: Webpay Implementation',
     'website': 'https://odoocoop.cl',
-    'version': "1.2.3",
+    'version': "2.0.0",
     'description': """Webpay Payment Acquirer""",
     'depends': [
                 'payment',
@@ -27,6 +27,7 @@
     'data': [
         'views/webpay.xml',
         'views/payment_acquirer.xml',
+        'views/res_config_settings.xml',
         'views/payment_transaction.xml',
         'views/website_sale_template.xml',
         'data/webpay.xml',
