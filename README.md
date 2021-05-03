@@ -16,7 +16,7 @@ Se deben instalar las librería:
 ## Ejemplo de uso
 
 - Los datos de certificación ya van integrados, no es necesario ingresarlos
-- Toda Información está la siguiente URL [http://www.transbankdevelopers.cl/?m=sdk](http://www.transbankdevelopers.cl/?m=sdk)
+- Toda Información está la siguiente URL [https://www.transbankdevelopers.cl/?m=sdk](https://www.transbankdevelopers.cl/?m=sdk)
 
 Ejemplo datos de uso:
 
