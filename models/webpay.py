@@ -98,8 +98,8 @@ class PaymentAcquirerWebpay(models.Model):
         base_url = self.env['ir.config_parameter'].sudo().get_param('web.base.url')
         values.update({
             'business': self.company_id.name,
-            'item_number': values['reference'].split('-')[0],
-            'item_name': values['reference'],
+            'item_name': values['reference'].split('-')[0],
+            'item_number': values['reference'],
             'amount': values['amount'],
             'currency_code': values['currency'] and values['currency'].name or '',
             'address1': values.get('partner_address'),
@@ -181,8 +181,8 @@ class PaymentAcquirerWebpay(models.Model):
                                 datetime.now())
             currency = self.force_currency_id
         response = client.create(
-            post['item_number'],
             post['item_name'],
+            post['item_number'],
             currency.round(amount),
             base_url + '/payment/webpay/return/'+str(self.id)
         )
