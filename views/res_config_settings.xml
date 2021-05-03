@@ -19,36 +19,17 @@
                 </div>
               </div>
             </div>
-            <div class="col-xs-12 col-md-6 o_setting_box" id="webpay_private_cert">
-                <div class="o_setting_left_pane"></div>
-                <div class="o_setting_right_pane" name="webpay_private_cert_panel">
-                    <label string="Certificado Privado" for="webpay_private_cert"/>
-                    <field name="webpay_private_key" />
-                    <div class="text-muted">
-                       Certificado Privado del Comercio
-                    </div>
-                </div>
-             </div>
-             <div class="col-xs-12 col-md-6 o_setting_box" id="webpay_public_cert">
-                <div class="o_setting_left_pane"></div>
-                <div class="o_setting_right_pane" name="webpay_public_cert_pane">
-                    <label string="Certificado Público" for="webpay_public_cert"/>
-                    <field name="webpay_public_cert" />
-                    <div class="text-muted">
-                       Certificado Público del Comercio
-                    </div>
-                </div>
-             </div>
-             <div class="col-xs-12 col-md-6 o_setting_box" id="webpay_cert">
-                <div class="o_setting_left_pane"></div>
-                <div class="o_setting_right_pane" name="webpay_cert_panel">
-                    <label string="Webpay Cert" for="webpay_Cert"/>
-                    <field name="webpay_cert" />
-                    <div class="text-muted">
-                       Certificado Público de Webpay
-                    </div>
-                </div>
-             </div>
+            <div class="col-xs-12 col-md-6 o_setting_box" id="webpay_api_key_secret">
+              <div class="o_setting_left_pane"></div>
+              <div class="o_setting_right_pane" name="webpay_api_key_secret_panel">
+                  <label string="Api KEY Secret" for="webpay_api_key_secret"/>
+                  <field name="webpay_api_key_secret" />
+                  <div class="text-muted">
+                     Api Key Secret
+                  </div>
+              </div>
+            </div>
+
           </div>
       </div>
     </field>
