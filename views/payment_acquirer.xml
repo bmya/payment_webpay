@@ -12,9 +12,9 @@
               </field>
                 <xpath expr='//group[@name="acquirer"]' position='after'>
                   <group attrs="{'invisible': [('provider', '!=', 'webpay')]}">
-                    <field name="webpay_commer_code" attrs="{'required': [('provider', '=', 'webpay'), ('environment','=', 'test')]}"/>
+                    <field name="webpay_commer_code" attrs="{'required': [('provider', '=', 'webpay'), ('environment','!=', 'test')]}"/>
                   </group>
-                  <group attrs="{'invisible': ['|', ('provider', '!=', 'webpay'), '|', ('webpay_mode', '=', 'mall'), ('environment','=', 'test')]}">
+                  <group attrs="{'invisible': ['|', '|', ('provider', '!=', 'webpay'), ('webpay_mode', '=', 'mall'), ('environment','=', 'test')]}">
                       <field name="webpay_api_key_secret" attrs="{'required': [('provider', '=', 'webpay'), ('webpay_mode', '!=', 'mall'), ('environment','!=', 'test')]}"/>
                   </group>
                   <a attrs="{'invisible': [('provider', '!=', 'webpay')]}" colspan="2" href="http://globalresponse.cl/test-account-creation" target="_blank">How to configure your Webpay account?</a>
