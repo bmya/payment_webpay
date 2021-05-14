@@ -11,7 +11,7 @@
                 <field name="webpay_mode" attrs="{'invisible':['|', ('environment','=', 'test'), ('provider','!=','webpay')]}"/>
               </field>
                 <xpath expr='//group[@name="acquirer"]' position='after'>
-                  <group attrs="{'invisible': [('provider', '!=', 'webpay')]}">
+                  <group attrs="{'invisible': ['|', '|', ('provider', '!=', 'webpay'), ('webpay_mode', '=', 'mall'), ('environment','=', 'test')]}">
                     <field name="webpay_commer_code" attrs="{'required': [('provider', '=', 'webpay'), ('environment','!=', 'test')]}"/>
                   </group>
                   <group attrs="{'invisible': ['|', '|', ('provider', '!=', 'webpay'), ('webpay_mode', '=', 'mall'), ('environment','=', 'test')]}">
