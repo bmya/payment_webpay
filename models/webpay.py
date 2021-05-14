@@ -144,7 +144,7 @@ class PaymentAcquirerWebpay(models.Model):
             ('name', '=', post.get('currency', 'CLP')),
         ])
         if self.force_currency and currency != self.force_currency_id:
-            amount = lambda price: currency._convert(
+            amount = currency._convert(
                                 amount,
                                 self.force_currency_id,
                                 self.company_id,
@@ -174,7 +174,7 @@ class PaymentAcquirerWebpay(models.Model):
             ('name', '=', post.get('currency', 'CLP')),
         ])
         if self.force_currency and currency != self.force_currency_id:
-            amount = lambda price: currency._convert(
+            amount = currency._convert(
                                 amount,
                                 self.force_currency_id,
                                 self.company_id,
