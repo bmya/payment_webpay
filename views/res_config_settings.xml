@@ -8,7 +8,7 @@
     <field name="arch" type="xml">
       <div id="website_settings" position="after">
          <h2>Configuración Modo MALL Webpay</h2>
-         <p class="text-muted">¡DEBE TENER CERTIFICACIÓN Y CÓDIGO DE COMERCIO DEL TIPO ESPECÍFICO MALL PARA RELLENAR AQUÍ, SI TIENE WEBPAY NORMAL, DEBE IR A LA CONFIGURACIÓN DE LA PASARELA DE PAGO (MEDIOS DE PAGO) EN SITIO WEB</a>
+         <p class="text-muted">¡DEBE TENER CERTIFICACIÓN Y CÓDIGO DE COMERCIO DEL TIPO ESPECÍFICO MALL PARA RELLENAR AQUÍ, SI TIENE WEBPAY NORMAL, DEBE IR A LA CONFIGURACIÓN DE LA PASARELA DE PAGO (MEDIOS DE PAGO) EN SITIO WEB</p>
          <div class="row mt16 o_settings_container">
            <div class="col-xs-12 col-md-6 o_setting_box" id="webpay_mode_mall">
              <div class="o_setting_left_pane">
