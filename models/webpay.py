@@ -4,7 +4,8 @@ from odoo import api, models, fields
 from odoo.tools import float_round, DEFAULT_SERVER_DATE_FORMAT
 from odoo.tools.float_utils import float_compare, float_repr
 from odoo.tools.translate import _
-
+from datetime import datetime
+from odoo.exceptions import UserError
 _logger = logging.getLogger(__name__)
 try:
     from transbank.webpay.webpay_plus.transaction import *
@@ -12,8 +13,6 @@ try:
     from transbank.webpay.webpay_plus import webpay_plus_default_commerce_code, default_api_key
 except Exception as e:
     _logger.warning("No Load transbank: %s" %str(e))
-
-
 
 
 class PaymentAcquirerWebpay(models.Model):
@@ -25,7 +24,8 @@ class PaymentAcquirerWebpay(models.Model):
         return providers
 
     provider = fields.Selection(
-            selection_add=[('webpay', 'Webpay')]
+            selection_add=[('webpay', 'Webpay')],
+            ondelete={'webpay': 'set default'}
         )
     webpay_commer_code = fields.Char(
             string="Commerce Code"
@@ -43,9 +43,6 @@ class PaymentAcquirerWebpay(models.Model):
             string="Webpay Mode",
             default="normal"
         )
-    environment = fields.Selection(
-            selection_add=[('integ', 'Integración')],
-        )
 
     @api.onchange('webpay_mode')
     def verificar_webpay_mode(self):
@@ -61,13 +58,12 @@ class PaymentAcquirerWebpay(models.Model):
                         'webpay.cert'):
                 raise UserError("No hay configuración definida para Mall")
 
-    @api.multi
+
     def _get_feature_support(self):
         res = super(PaymentAcquirerWebpay, self)._get_feature_support()
         res['fees'].append('webpay')
         return res
 
-    @api.multi
     def webpay_compute_fees(self, amount, currency_id, country_id):
         """ Compute paypal fees.
 
@@ -90,10 +86,9 @@ class PaymentAcquirerWebpay(models.Model):
         return fees
 
     def _get_webpay_urls(self):
-        url = URLS[self.environment]
+        url = URLS[self.state]
         return url
 
-    @api.multi
     def webpay_form_generate_values(self, values):
         base_url = self.env['ir.config_parameter'].sudo().get_param('web.base.url')
         values.update({
@@ -114,21 +109,20 @@ class PaymentAcquirerWebpay(models.Model):
         })
         return values
 
-    @api.multi
     def webpay_get_form_action_url(self,):
         base_url = self.env['ir.config_parameter'].sudo().get_param('web.base.url')
         return base_url + '/payment/webpay/redirect'
 
-    def get_WebPay_cert(self):
-        webpay_cert = self.webpay_cert
+    def get_private_key(self):
+        webpay_private_key = self.webpay_private_key
         if self.webpay_mode == 'mall':
             ICPSudo = self.env['ir.config_parameter']
-            webpay_cert = ICPSudo.get_param(
-                        'webpay.cert')
-        return b64decode(webpay_cert)
+            webpay_private_key = ICPSudo.get_param(
+                        'webpay.private_key')
+        return b64decode(webpay_private_key)
 
     def get_client(self,):
-        if self.environment == 'test':
+        if self.state == 'test':
             WebpayPlus.configure_for_integration(webpay_plus_default_commerce_code, default_api_key)
         else:
             WebpayPlus.configure_for_production(self.webpay_commer_code, self.webpay_api_key_secret)
@@ -144,7 +138,7 @@ class PaymentAcquirerWebpay(models.Model):
             ('name', '=', post.get('currency', 'CLP')),
         ])
         if self.force_currency and currency != self.force_currency_id:
-            amount = currency._convert(
+            amount = lambda price: currency._convert(
                                 amount,
                                 self.force_currency_id,
                                 self.company_id,
@@ -201,7 +195,8 @@ class PaymentTxWebpay(models.Model):
             ('S2', 'cuotas sin interés'),
             ('NC', 'N Cuotas sin interés'),
         ],
-       string="Webpay Tipo Transacción")
+       string="Webpay Tipo Transacción"
+    )
     webpay_token = fields.Char(
             string="Webpay Token"
         )
@@ -212,13 +207,11 @@ class PaymentTxWebpay(models.Model):
     Permite obtener el resultado de la transaccion una vez que
     Webpay ha resuelto su autorizacion financiera.
     """
-    @api.multi
     def getTransaction(self, acquirer_id, token):
         client = acquirer_id.get_client()
         response = client.commit(token)
         return response
 
-    @api.multi
     def _webpay_form_get_invalid_parameters(self, data):
         invalid_parameters = []
         if data.session_id != self.reference:
@@ -259,21 +252,21 @@ class PaymentTxWebpay(models.Model):
             raise ValidationError(error_msg)
         return tx_ids[0]
 
-    @api.multi
+
     def _webpay_form_validate(self, data):
         codes = {
-                '0': 'Transacción aprobada.',
-                '-1': 'Rechazo de transacción.',
-                '-2': 'Transacción debe reintentarse.',
-                '-3': 'Rechazo - Interno Transbank.',
-                '-4': 'Rechazo - Rechazada por parte del emisor.',
-                '-5': 'Rechazo - Transacción con riesgo de posible fraude.',
-            }
+            '0': 'Transacción aprobada.',
+            '-1': 'Rechazo de transacción.',
+            '-2': 'Transacción debe reintentarse.',
+            '-3': 'Rechazo - Interno Transbank.',
+            '-4': 'Rechazo - Rechazada por parte del emisor.',
+            '-5': 'Rechazo - Transacción con riesgo de posible fraude.',
+        }
         status = str(data.response_code)
         res = {
             'acquirer_reference': data.authorization_code,
             'webpay_txn_type': data.payment_type_code,
-            'date_validate': data.transaction_date,
+            'date': datetime.strptime(data.transaction_date, '%Y-%m-%dT%H:%M:%S.%fZ'),
             'webpay_token': data.token,
         }
         if status in ['0']:

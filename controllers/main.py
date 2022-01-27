@@ -68,9 +68,9 @@ class WebpayController(http.Controller):
     @http.route([
         '/payment/webpay/return/<model("payment.acquirer"):acquirer_id>',
         '/payment/webpay/test/return',
-    ], type='http', auth='public', csrf=False, website=True)
+    ], type='http', auth='public', csrf=False, website=True, sitemap=False)
     def webpay_form_feedback(self, acquirer_id=None, **post):
-        """ Webpay contacts using GET, at le    ast for accept """
+        """ Webpay contacts using GET, at least for accept """
         _logger.warning('Webpay: entering form_feedback with post data %s', pprint.pformat(post))  # debug
         token_ws = post.get('token_ws') or post.get('TBK_TOKEN')
         try:
@@ -104,7 +104,7 @@ class WebpayController(http.Controller):
             tx._set_transaction_cancel()
         return werkzeug.utils.redirect('/payment/process')
 
-    @http.route(['/payment/webpay/s2s/create_json'], type='json', auth='public', csrf=False)
+    @http.route(['/payment/webpay/s2s/create_json'], type='json', auth='public', csrf=False, sitemap=False)
     def webpay_s2s_create_json(self, **kwargs):
         data = kwargs
         acquirer_id = int(data.get('acquirer_id'))
@@ -112,7 +112,7 @@ class WebpayController(http.Controller):
         new_id = acquirer.s2s_process(data)
         return new_id
 
-    @http.route(['/payment/webpay/s2s/create'], type='http', auth='public', methods=["POST"], csrf=False)
+    @http.route(['/payment/webpay/s2s/create'], type='http', auth='public', methods=["POST"], csrf=False, sitemap=False)
     def webpay_s2s_create(self, **post):
         acquirer_id = int(post.get('acquirer_id'))
         acquirer = request.env['payment.acquirer'].browse(acquirer_id)
@@ -129,7 +129,7 @@ class WebpayController(http.Controller):
             return 'ko'
         return 'ok'
 
-    @http.route(['/payment/webpay/redirect'],  type='http', auth='public', methods=["POST"], csrf=False, website=True)
+    @http.route(['/payment/webpay/redirect'],  type='http', auth='public', methods=["POST"], csrf=False, website=True, sitemap=False)
     def redirect_webpay(self, **post):
         acquirer_id = int(post.get('acquirer_id'))
         acquirer = request.env['payment.acquirer'].browse(acquirer_id)

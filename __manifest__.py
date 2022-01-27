@@ -5,7 +5,7 @@
     'category': 'Accounting',
     'author': 'Daniel Santibáñez Polanco',
     'summary': 'Payment Acquirer: Webpay Implementation',
-    'website': 'https://odoocoop.cl',
+    'website': 'https://globalresponse.cl',
     'version': "2.0.0",
     'description': """Webpay Payment Acquirer""",
     'depends': [
@@ -14,8 +14,8 @@
             ],
         'external_dependencies': {
             'python':[
-            'urllib3',
-            'transbank',
+                'urllib3',
+                'transbank',
         ],
     },
     'data': [

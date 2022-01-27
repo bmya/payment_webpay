@@ -6,6 +6,7 @@ from odoo.exceptions import UserError
 class ResConfigSettings(models.TransientModel):
     _inherit = 'res.config.settings'
 
+
     webpay_mall = fields.Boolean(
         string="Activar modo MALL",
     )
@@ -34,7 +35,6 @@ class ResConfigSettings(models.TransientModel):
             )
         return res
 
-    @api.multi
     def set_values(self):
         super(ResConfigSettings, self).set_values()
         ICPSudo = self.env['ir.config_parameter'].sudo()
