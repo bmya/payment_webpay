@@ -4,13 +4,14 @@ from odoo import api, models, fields
 from odoo.tools import float_round, DEFAULT_SERVER_DATE_FORMAT
 from odoo.tools.float_utils import float_compare, float_repr
 from odoo.tools.translate import _
+from odoo.addons.payment import utils as payment_utils
 from datetime import datetime
 from odoo.exceptions import UserError
+from werkzeug import urls
 _logger = logging.getLogger(__name__)
 try:
     from transbank.webpay.webpay_plus.transaction import *
-    from transbank.webpay.webpay_plus import WebpayPlus
-    from transbank.webpay.webpay_plus import webpay_plus_default_commerce_code, default_api_key
+    from transbank.error.transaction_create_error import TransactionCreateError
 except Exception as e:
     _logger.warning("No Load transbank: %s" %str(e))
 
@@ -85,34 +86,6 @@ class PaymentAcquirerWebpay(models.Model):
         fees = (percentage / 100.0 * amount + fixed) / (1 - percentage / 100.0)
         return fees
 
-    def _get_webpay_urls(self):
-        url = URLS[self.state]
-        return url
-
-    def webpay_form_generate_values(self, values):
-        base_url = self.env['ir.config_parameter'].sudo().get_param('web.base.url')
-        values.update({
-            'business': self.company_id.name,
-            'item_name': values['reference'].split('-')[0],
-            'item_number': values['reference'],
-            'amount': values['amount'],
-            'currency_code': values['currency'] and values['currency'].name or '',
-            'address1': values.get('partner_address'),
-            'city': values.get('partner_city'),
-            'country': values.get('partner_country') and values.get('partner_country').code or '',
-            'state': values.get('partner_state') and (values.get('partner_state').code or values.get('partner_state').name) or '',
-            'email': values.get('partner_email'),
-            'zip_code': values.get('partner_zip'),
-            'first_name': values.get('partner_first_name'),
-            'last_name': values.get('partner_last_name'),
-            'return_url': base_url + '/payment/webpay/final'
-        })
-        return values
-
-    def webpay_get_form_action_url(self,):
-        base_url = self.env['ir.config_parameter'].sudo().get_param('web.base.url')
-        return base_url + '/payment/webpay/redirect'
-
     def get_private_key(self):
         webpay_private_key = self.webpay_private_key
         if self.webpay_mode == 'mall':
@@ -122,11 +95,9 @@ class PaymentAcquirerWebpay(models.Model):
         return b64decode(webpay_private_key)
 
     def get_client(self,):
-        if self.state == 'test':
-            WebpayPlus.configure_for_integration(webpay_plus_default_commerce_code, default_api_key)
-        else:
-            WebpayPlus.configure_for_production(self.webpay_commer_code, self.webpay_api_key_secret)
-        return Transaction
+        if self.state == 'enabled':
+            return Transaction().configure_for_production(self.webpay_commer_code, self.webpay_api_key_secret)
+        return Transaction().configure_for_testing()
 
     def details(self, client,  post):
         detail = client.factory.create('wsTransactionDetail')
@@ -150,22 +121,14 @@ class PaymentAcquirerWebpay(models.Model):
         detail.buyOrder = post['item_number']
         return [detail]
 
-    """
-    initTransaction
-
-    Permite inicializar una transaccion en Webpay.
-    Como respuesta a la invocacion se genera un token que representa en forma unica una transaccion.
-    """
-    def initTransaction(self, post):
-        ICPSudo = self.env['ir.config_parameter'].sudo()
-        base_url = ICPSudo.get_param('web.base.url')
+    def _webpay_make_request(self, payload=None, method='GET'):
         client = self.get_client()
-        fees = post.get('fees', 0.0)
+        fees = payload.get('fees', 0.0)
         if fees == '':
             fees = 0
-        amount = (float(post['amount']) + float(fees))
+        amount = (float(payload['amount']) + float(fees))
         currency = self.env['res.currency'].search([
-            ('name', '=', post.get('currency', 'CLP')),
+            ('name', '=', payload.get('currency', 'CLP')),
         ])
         if self.force_currency and currency != self.force_currency_id:
             amount = currency._convert(
@@ -174,11 +137,12 @@ class PaymentAcquirerWebpay(models.Model):
                                 self.company_id,
                                 datetime.now())
             currency = self.force_currency_id
+        return_url = urls.url_join(self.get_base_url(), '/payment/webpay/return/'+str(self.id))
         response = client.create(
-            post['item_name'],
-            post['item_number'],
+            payload['item_name'],
+            payload['item_number'],
             currency.round(amount),
-            base_url + '/payment/webpay/return/'+str(self.id)
+            return_url
         )
         return response
 
@@ -200,6 +164,94 @@ class PaymentTxWebpay(models.Model):
     webpay_token = fields.Char(
             string="Webpay Token"
         )
+    webpay_date = fields.Datetime(
+        string="Webpay Date", readonly=True,)
+
+
+    @api.model
+    def _compute_reference(self, provider, prefix=None, separator='-', **kwargs):
+        """ Override of payment to ensure that Webpay requirements for references are satisfied.
+        Webpay requirements for references are as follows:
+        - References must be unique at provider level for a given merchant account.
+          This is satisfied by singularizing the prefix with the current datetime. If two
+          transactions are created simultaneously, `_compute_reference` ensures the uniqueness of
+          references by suffixing a sequence number.
+        :param str provider: The provider of the acquirer handling the transaction
+        :param str prefix: The custom prefix used to compute the full reference
+        :param str separator: The custom separator used to separate the prefix from the suffix
+        :return: The unique reference for the transaction
+        :rtype: str
+        """
+        if provider != 'webpay':
+            return super()._compute_reference(provider, prefix=prefix, **kwargs)
+
+        if not prefix:
+            # If no prefix is provided, it could mean that a module has passed a kwarg intended for
+            # the `_compute_reference_prefix` method, as it is only called if the prefix is empty.
+            # We call it manually here because singularizing the prefix would generate a default
+            # value if it was empty, hence preventing the method from ever being called and the
+            # transaction from received a reference named after the related document.
+            prefix = self.sudo()._compute_reference_prefix(provider, separator, **kwargs) or None
+        prefix = payment_utils.singularize_reference_prefix(prefix=prefix, max_length=40)
+        return super()._compute_reference(provider, prefix=prefix, **kwargs)
+
+    def _get_specific_rendering_values(self, processing_values):
+        """ Override of payment to return Webpay-specific rendering values.
+        Note: self.ensure_one() from `_get_processing_values`
+        :param dict processing_values: The generic and specific processing values of the transaction
+        :return: The dict of acquirer-specific processing values
+        :rtype: dict
+        """
+        res = super()._get_specific_rendering_values(processing_values)
+        if self.acquirer_id.provider != 'webpay':
+            return res
+        return_url = urls.url_join(self.acquirer_id.get_base_url(), '/payment/webpay/final')
+        api_url = urls.url_join(self.acquirer_id.get_base_url(), '/payment/webpay/redirect')
+        rendering_values = {
+            'business': self.company_id.name,
+            'item_name': self.reference.split('-')[0],
+            'item_number': self.reference,
+            'amount': self.amount,
+            'currency_code': self.currency_id.name,
+            'address1': self.partner_address or '',
+            'city': self.partner_city or '',
+            'country': self.partner_country_id.code or '',
+            'email': self.partner_email or '',
+            'return_url': return_url,
+            'api_url': api_url,
+            'tx_id': self.id,
+        }
+
+        return rendering_values
+
+    def _send_payment_request(self):
+        """ Override of payment to send a payment request to Webpay.
+
+        Note: self.ensure_one()
+
+        :return: None
+        :raise: UserError if the transaction is not linked to a token
+        """
+        super()._send_payment_request()
+        if self.provider != 'webpay':
+            return
+
+        # Make the payment request
+        return_url = urls.url_join(self.acquirer_id.get_base_url(), '/payment/webpay/final')
+        data = {
+            'business': self.company_id.name,
+            'item_name': self.reference.split('-')[0],
+            'item_number': self.reference,
+            'amount': self.amount,
+            'currency_code': self.currency_id.name,
+            'address1': self.partner_address or '',
+            'city': self.partner_city or '',
+            'country': self.partner_country_id.code or '',
+            'email': self.partner_email or '',
+            'return_url': return_url
+        }
+        return self.acquirer_id._webpay_make_request(data)
+        
 
     """
     getTransaction
@@ -212,48 +264,45 @@ class PaymentTxWebpay(models.Model):
         response = client.commit(token)
         return response
 
-    def _webpay_form_get_invalid_parameters(self, data):
-        invalid_parameters = []
-        if data.session_id != self.reference:
-            invalid_parameters.append(('reference', data.session_id,
-                                       self.reference))
-        amount = (self.amount + self.acquirer_id.webpay_compute_fees(self.amount, self.currency_id.id, self.partner_country_id.id))
-        currency = self.currency_id
-        if self.acquirer_id.force_currency and currency != self.acquirer_id.force_currency_id:
-            amount = lambda price: currency._convert(
-                                amount,
-                                self.acquirer_id.force_currency_id,
-                                self.acquirer_id.company_id,
-                                datetime.now())
-            currency = self.acquirer_id.force_currency_id
-        amount = currency.round(amount)
-        if data.amount != amount:
-            invalid_parameters.append(('amount', data.amount, amount))
-
-        return invalid_parameters
-
     @api.model
-    def _webpay_form_get_tx_from_data(self, data):
-        txn_id, reference = data.buy_order, data.session_id
+    def _get_tx_from_feedback_data(self, provider, data):
+        """ Override of payment to find the transaction based on Webpay data.
+
+        :param str provider: The provider of the acquirer that handled the transaction
+        :param dict data: The feedback data sent by the provider
+        :return: The transaction if found
+        :rtype: recordset of `payment.transaction`
+        :raise: ValidationError if the data match no transaction
+        """
+        tx = super()._get_tx_from_feedback_data(provider, data)
+        if provider != 'webpay':
+            return tx
+        _logger.warning(data)
+        txn_id, reference = data['buy_order'], data['session_id']
         if not reference or not txn_id:
             error_msg = _('Webpay: received data with missing reference (%s) or txn_id (%s)') % (reference, txn_id)
             _logger.info(error_msg)
             raise ValidationError(error_msg)
 
         # find tx -> @TDENOTE use txn_id ?
-        tx_ids = self.env['payment.transaction'].search([('reference', '=', reference)])
-        if not tx_ids or len(tx_ids) > 1:
-            error_msg = 'Webpay: received data for reference %s' % (reference)
-            if not tx_ids:
-                error_msg += '; no order found'
-            else:
-                error_msg += '; multiple order found'
-            _logger.warning(error_msg)
-            raise ValidationError(error_msg)
-        return tx_ids[0]
+        tx = self.search([('reference', '=', reference), ('provider', '=', 'webpay')])
+        if not tx:
+            raise ValidationError(
+                "Webpay: " + _("No transaction found matching reference %s.", reference)
+            )
+        return tx
 
+    def _process_feedback_data(self, data):
+        """ Override of payment to process the transaction based on Webpay data.
 
-    def _webpay_form_validate(self, data):
+        Note: self.ensure_one()
+
+        :param dict data: The feedback data sent by the provider
+        :return: None
+        """
+        super()._process_feedback_data(data)
+        if self.provider != 'webpay':
+            return
         codes = {
             '0': 'Transacción aprobada.',
             '-1': 'Rechazo de transacción.',
@@ -262,25 +311,29 @@ class PaymentTxWebpay(models.Model):
             '-4': 'Rechazo - Rechazada por parte del emisor.',
             '-5': 'Rechazo - Transacción con riesgo de posible fraude.',
         }
-        status = str(data.response_code)
+        status = str(data['response_code'])
         res = {
-            'acquirer_reference': data.authorization_code,
-            'webpay_txn_type': data.payment_type_code,
-            'date': datetime.strptime(data.transaction_date, '%Y-%m-%dT%H:%M:%S.%fZ'),
-            'webpay_token': data.token,
+            'acquirer_reference': data['authorization_code'],
+            'webpay_txn_type': data['payment_type_code'],
+            'webpay_date': datetime.strptime(data['transaction_date'], '%Y-%m-%dT%H:%M:%S.%fZ'),
+            'webpay_token': data['token'],
         }
+        self.write(res)
         if status in ['0']:
             _logger.info('Validated webpay payment for tx %s: set as done' % (self.reference))
-            self._set_transaction_done()
+            self._set_done()
+            return True
         elif status in ['-6', '-7']:
             _logger.warning('Received notification for webpay payment %s: set as pending' % (self.reference))
-            self._set_transaction_pending()
+            self._set_pending()
+            return True
         elif status in ['-1', '-4']:
-            self._set_transaction_cancel()
+            self._set_cancel()
+            return False
         else:
             error = 'Received unrecognized status for webpay payment %s: %s, set as error' % (self.reference, codes[status])
             _logger.warning(error)
-        return self.write(res)
+            return False
 
     def _confirm_so(self):
         if self.state not in ['cancel']:

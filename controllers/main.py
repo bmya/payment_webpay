@@ -76,6 +76,7 @@ class WebpayController(http.Controller):
         try:
             resp = request.env['payment.transaction'].getTransaction(acquirer_id, token_ws)
         except:
+            _logger.warning("err", exc_info=True)
             resp = False
             if not post.get('TBK_TOKEN'):
                 raise UserError('Ha ocurrido un error al obtener la transacción desde Webpay')
@@ -87,11 +88,13 @@ class WebpayController(http.Controller):
             U3: Error interno en la autenticación.
             Puede ser vacío si la transacción no se autenticó.
         '''
+        _logger.warning(resp)
         if resp:
-            resp.token = token_ws
-            if not request.env['payment.transaction'].sudo().form_feedback(resp, 'webpay'):
+            resp['token'] = token_ws
+            if not request.env['payment.transaction'].sudo()._handle_feedback_data(
+                    'webpay', resp):
                 tx = request.env['payment.transaction'].search([
-                    ('reference', '=', resp.session_id)])
+                    ('reference', '=', resp['session_id'])])
                 tx.write({
                     'state': 'cancel',
                     'state_message': 'Pago cancelado (No coincide lo pagado con lo esperado)'
@@ -102,7 +105,7 @@ class WebpayController(http.Controller):
                             ])
             tx.webpay_token = post.get('TBK_TOKEN')
             tx._set_transaction_cancel()
-        return werkzeug.utils.redirect('/payment/process')
+        return werkzeug.utils.redirect('/payment/status')
 
     @http.route(['/payment/webpay/s2s/create_json'], type='json', auth='public', csrf=False, sitemap=False)
     def webpay_s2s_create_json(self, **kwargs):
@@ -131,17 +134,17 @@ class WebpayController(http.Controller):
 
     @http.route(['/payment/webpay/redirect'],  type='http', auth='public', methods=["POST"], csrf=False, website=True, sitemap=False)
     def redirect_webpay(self, **post):
-        acquirer_id = int(post.get('acquirer_id'))
-        acquirer = request.env['payment.acquirer'].browse(acquirer_id)
-        result = acquirer.initTransaction(post)
+        tx_id = int(post.get('tx_id'))
+        tx = request.env['payment.transaction'].browse(tx_id)
+        result = tx._send_payment_request()
         urequest = pool.request(
                                 'GET',
-                                result.url,
+                                result['url'],
                                 {
-                                    'token_ws': result.token
+                                    'token_ws': result['token']
                                 })
         resp = urequest.data
         values = {
-            'webpay_redirect': resp,
+            'webpay_redirect': resp.decode(),
         }
         return request.render('payment_webpay.webpay_redirect', values)

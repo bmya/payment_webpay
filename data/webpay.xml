@@ -3,17 +3,24 @@
     <data noupdate="1">
 
         <record id="payment_acquirer_webpay" model="payment.acquirer">
-            <field name="name">Webpay</field>
             <field name="image_128" type="base64" file="payment_webpay/static/description/icon.png"/>
+            <field name="name">Webpay</field>
             <field name="provider">webpay</field>
             <field name="company_id" ref="base.main_company"/>
-            <field name="force_currency" eval="True"/>
+            <field name="force_currency">True</field>
             <field name="force_currency_id" ref="base.CLP"/>
-            <field name="view_template_id" ref="webpay_acquirer_button"/>
-            <field name="state">test</field>
-            <field name="pre_msg"><![CDATA[
-<p>You will be redirected to the Webpay website after clicking on the payment button.</p>]]></field>
+            <field name="redirect_form_view_id" ref="redirect_form"/>
+            <field name="support_authorization">False</field>
+            <field name="support_fees_computation">False</field>
+            <field name="support_tokenization">True</field>
+            <field name="allow_tokenization">True</field>
+            <field name="support_refund"></field>
         </record>
 
+        <record id="payment_method_webpay" model="account.payment.method">
+            <field name="name">Webpay</field>
+            <field name="code">webpay</field>
+            <field name="payment_type">inbound</field>
+        </record>
     </data>
 </odoo>

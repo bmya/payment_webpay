@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <data>
-        <template id="webpay_acquirer_button">
-            <div>
+        <template id="redirect_form">
+            <form t-att-action="api_url" method="post">
                 <input type="hidden" name="data_set" t-att-data-action-url="tx_url" data-remove-me=""/>
                 <input type="hidden" name="item_number" t-att-value="item_number"/>
                 <input type="hidden" name="item_name" t-att-value="item_name"/>
@@ -19,13 +19,13 @@
                 <input type="hidden" name="first_name" t-att-value="first_name"/>
                 <input type="hidden" name="last_name" t-att-value="last_name"/>
                 <input type="hidden" name="zip" t-att-value="zip_code"/>
-                <input type="hidden" name="acquirer_id" t-att-value="acquirer.id"/>
                 <input type="hidden" name="fees" t-att-value="fees"/>
                 <input t-if="return_url" type="hidden" name="return_url" t-att-value="return_url"/>
+                <input type="hidden" name="tx_id" t-att-value="tx_id"/>
                 <!-- after payment parameters -->
                 <input t-if='custom' type='hidden' name="custom"
                     t-att-value='custom'/>
-            </div>
+            </form>
         </template>
 
         <template id="webpay_redirect" name="webpay_redirect">
